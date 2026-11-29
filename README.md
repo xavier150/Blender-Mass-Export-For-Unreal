@@ -13,6 +13,7 @@ Install the console dependency once: `python -m pip install -r requirements.txt`
 Run `python run_blender_multi_export.py` and enter the path of a JSON configuration file. Select a job or export all jobs.
 
 Exports use the settings and output paths saved in each Blender scene. After exporting, copy the `py "..."` commands displayed at the bottom into the Unreal Editor console.
+Export logs, asset/sequence import scripts and additional data are always enabled for importing.
 
 ## Configuration
 
@@ -24,7 +25,7 @@ A meta configuration groups independent export configurations:
 {
   "config_title": "Blender Multi Export",
   "max_parallel": 1,
-  "config_paths": ["rigs.json", "animations.json", "others.json"]
+  "config_paths": ["rigs.json", "animations.json", "static.json", "others.json"]
 }
 ```
 
@@ -38,6 +39,7 @@ An export configuration contains jobs. Each job specifies the exact `.blend` fil
     {
       "job_title": "Cobble Rigs",
       "remove_selection_filter": false,
+      "skeletal_export_mode": "force_true",
       "specific_file_paths": ["Assets/Cobble.blend"]
     }
   ]
@@ -56,6 +58,19 @@ Job options:
 | `specific_file_paths` | Array of `.blend` paths (required) | Exact files to export; absolute or relative to the configuration file. |
 | `remove_selection_filter` | `true` / `false` (optional; default `false`) | Remove the scene's export selection restriction. When `false`, preserve its saved filter. |
 
+Export type options are independent and optional: `as_in_file` (default, including when omitted) preserves the scene setting, `force_true` enables it, and `force_false` disables it. Enabling one type does not disable the others.
+
+| Parameter | Export type |
+|---|---|
+| `static_export_mode` | Static meshes |
+| `static_collection_export_mode` | Static mesh collections |
+| `skeletal_export_mode` | Skeletal meshes |
+| `animation_export_mode` | Animations |
+| `alembic_export_mode` | Alembic |
+| `groom_simulation_export_mode` | Groom simulations |
+| `camera_export_mode` | Cameras |
+| `spline_export_mode` | Splines |
+
 Replace the example path with an existing `.blend` file. Empty job and file lists are allowed; a selection with no files does not start an export.
 
 The live table shows Job, Status, Progress, Stage and File for each Blender file, in configuration order. Progress measures completed stages (opening, export, collecting paths and validating files), not time remaining. Failed tasks keep their last percentage; other files continue. Detailed Blender output is saved in each task's log folder, displayed after the run.
@@ -63,6 +78,8 @@ The live table shows Job, Status, Progress, Stage and File for each Blender file
 Use `max_parallel: 2` or more only when scenes export to distinct files, and allow enough RAM for each Blender process. Repeated instances of the same `.blend` file run sequentially, but shared output paths between different scenes are not detected.
 
 <sub>TODO: Remove the unused legacy Blender scripts.</sub>
+<br><sub>TODO: Add asset exports to isolated temporary folders.</sub>
+<br><sub>TODO: Add configurable preparation scripts before Blender exports / Unreal imports.</sub>
 
 ## Additional Notes
 

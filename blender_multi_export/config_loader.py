@@ -33,6 +33,18 @@ def _load_paths(value: object, name: str, path: Path) -> Tuple[Path, ...]:
     return tuple(resolved_paths)
 
 
+def _load_export_type_overrides(job: Dict[str, object], index: int, path: Path) -> config_export.ExportTypeOverrides:
+    overrides: List[Tuple[str, config_export.ExportOverride]] = []
+    for name in config_export.EXPORT_TYPE_MODES:
+        if name not in job:
+            continue
+        value = job[name]
+        if not isinstance(value, str) or value not in tuple(config_export.ExportOverride):
+            raise ValueError(f"{path}: job {index} {name} must be as_in_file, force_true or force_false")
+        overrides.append((name, config_export.ExportOverride(value)))
+    return tuple(overrides)
+
+
 def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.ExportConfig:
     _check_keys(data, {"config_title", "export_jobs"}, path, optional={"max_parallel"})
     title = _non_empty_string(data["config_title"], "config_title", path)
@@ -46,13 +58,14 @@ def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.E
             raise ValueError(f"{path}: job {index} must be an object")
         job = cast(Dict[str, object], value)
         _check_keys(job, {"job_title", "specific_file_paths"}, path, f"job {index}",
-                    optional={"remove_selection_filter"})
+                    optional={"remove_selection_filter", *config_export.EXPORT_TYPE_MODES})
         job_title = _non_empty_string(job["job_title"], f"job {index} job_title", path)
         paths = _load_paths(job["specific_file_paths"], f"job {index} specific_file_paths", path)
         remove_selection_filter = job.get("remove_selection_filter", False)
         if not isinstance(remove_selection_filter, bool):
             raise ValueError(f"{path}: job {index} remove_selection_filter must be a boolean")
-        parsed_jobs.append(config_export.ExportJob(job_title, paths, remove_selection_filter))
+        overrides = _load_export_type_overrides(job, index, path)
+        parsed_jobs.append(config_export.ExportJob(job_title, paths, remove_selection_filter, overrides))
     return config_export.ExportConfig(title, tuple(parsed_jobs), _load_max_parallel(data, path))
 
 

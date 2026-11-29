@@ -37,16 +37,19 @@ class TaskProgress:
 
     @property
     def percent(self) -> int:
+        # Progress counts four completed stages, not elapsed export time.
         return self.completed * 25
 
 
 class ExportTask:
     def __init__(self, blend_file: str, remove_selection_filter: bool = False, job_title: str = "",
-                 export_type_overrides: config_export.ExportTypeOverrides = ()):
+                 export_type_overrides: config_export.ExportTypeOverrides = (),
+                 use_temp_folder_for_export: bool = False):
         self.blend_file = blend_file
         self.remove_selection_filter = remove_selection_filter
         self.job_title = job_title
         self.export_type_overrides = export_type_overrides
+        self.use_temp_folder_for_export = use_temp_folder_for_export
         self.export_sucess = False
         self.export_attempts = 0
         self.last_export_folder = Path()
@@ -81,7 +84,8 @@ class ExportTask:
             script = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
             success, self.export_attempts = open_blend_file_and_execute_command(
                 self.blend_file, script, folder, self.remove_selection_filter, notify,
-                export_type_overrides=self.export_type_overrides)
+                export_type_overrides=self.export_type_overrides,
+                use_temp_folder_for_export=self.use_temp_folder_for_export)
             if not success:
                 self.error = f"Blender failed after {self.export_attempts} attempt(s). Logs: {folder}"
                 self.export_result = TaskExportResult.FAIL
@@ -123,8 +127,11 @@ class ExportTasks:
         self.debug_export_first_file_only = False
 
     def add_task(self, blend_file: str, remove_selection_filter: bool = False, job_title: str = "",
-                 export_type_overrides: config_export.ExportTypeOverrides = ()) -> None:
-        self.tasks.append(ExportTask(blend_file, remove_selection_filter, job_title, export_type_overrides))
+                 export_type_overrides: config_export.ExportTypeOverrides = (),
+                 use_temp_folder_for_export: bool = False) -> None:
+        self.tasks.append(ExportTask(
+            blend_file, remove_selection_filter, job_title, export_type_overrides,
+            use_temp_folder_for_export=use_temp_folder_for_export))
 
     def print_task_list(self) -> None:
         if not self.tasks:
@@ -186,6 +193,7 @@ def run_export_tasks(tasks: Sequence[ExportTask], max_parallel: int,
             for index in waiting[:]:
                 if len(running) >= max_parallel:
                     break
+                # Preserve duplicate-file order while allowing independent files to run.
                 if any(keys[index] == keys[other] for other in running.values()):
                     continue
                 if any(keys[index] == keys[other] for other in waiting if other < index):
@@ -226,11 +234,13 @@ def create_export_tasks(export_config: List[config_export.ExportJob], max_parall
                 raise ValueError(f"Job '{job.title}': not a .blend file: {path}")
             if not path.is_file():
                 raise FileNotFoundError(f"Job '{job.title}': file does not exist: {path}")
-            tasks.add_task(str(path), job.remove_selection_filter, job.title, job.export_type_overrides)
+            tasks.add_task(str(path), job.remove_selection_filter, job.title, job.export_type_overrides,
+                           use_temp_folder_for_export=job.use_temp_folder_for_export)
     return tasks
 
 
 def prepare_export_folder() -> None:
+    # Keep prior task folders: Unreal import scripts reference the exported assets.
     Path(config.export_folder).mkdir(parents=True, exist_ok=True)
 
 
@@ -250,11 +260,13 @@ def get_blender_executable() -> str:
 def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path, output_folder: Path,
                                        remove_selection_filter: bool = False,
                                        progress: Optional[Callable[[int, str], None]] = None,
-                                       export_type_overrides: config_export.ExportTypeOverrides = ()) -> Tuple[bool, int]:
+                                       export_type_overrides: config_export.ExportTypeOverrides = (),
+                                       use_temp_folder_for_export: bool = False) -> Tuple[bool, int]:
     env = os.environ.copy()
     env["BLENDER_EXPORT_OUTPUT_FOLDER"] = str(output_folder.resolve())
     env["BLENDER_EXPORT_REMOVE_SELECTION_FILTER"] = json.dumps(remove_selection_filter)
     env["BLENDER_EXPORT_TYPE_OVERRIDES"] = json.dumps(dict(export_type_overrides))
+    env["BLENDER_EXPORT_USE_TEMP_FOLDER"] = json.dumps(use_temp_folder_for_export)
     command = [get_blender_executable(), "--background", blend_file_path,
                "--python-exit-code", "1", "--python", str(script_path.resolve())]
     stages = {"BME_STAGE=EXPORTING": (1, "Exporting"),

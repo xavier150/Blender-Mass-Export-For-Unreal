@@ -2,14 +2,35 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePath
 
 import bpy
 
-output_folder = Path(os.environ["BLENDER_EXPORT_OUTPUT_FOLDER"])
+
+def temporary_export_paths(output_folder: PurePath) -> dict[str, PurePath]:
+    export_root = output_folder / "ExportedAssets"
+    return {
+        name: export_root / subfolder
+        for name, subfolder in (
+            ("bfu_export_static_mesh_file_path", "StaticMesh"),
+            ("bfu_export_skeletal_mesh_file_path", "SkeletalMesh"),
+            ("bfu_export_skeletal_animation_file_path", "SkeletalAnimation"),
+            ("bfu_export_alembic_file_path", "Alembic"),
+            ("bfu_export_groom_file_path", "Groom"),
+            ("bfu_export_camera_file_path", "Sequencer"),
+            ("bfu_export_spline_file_path", "Spline"),
+            ("bfu_export_other_file_path", ""),
+        )
+    }
+
+
+output_folder = Path(os.environ["BLENDER_EXPORT_OUTPUT_FOLDER"]).resolve()
 remove_selection_filter = json.loads(os.environ.get("BLENDER_EXPORT_REMOVE_SELECTION_FILTER", "false"))
 if not isinstance(remove_selection_filter, bool):
     raise ValueError("BLENDER_EXPORT_REMOVE_SELECTION_FILTER must be a JSON boolean.")
+use_temp_folder_for_export = json.loads(os.environ.get("BLENDER_EXPORT_USE_TEMP_FOLDER", "false"))
+if not isinstance(use_temp_folder_for_export, bool):
+    raise ValueError("BLENDER_EXPORT_USE_TEMP_FOLDER must be a JSON boolean.")
 
 export_type_overrides = json.loads(os.environ.get("BLENDER_EXPORT_TYPE_OVERRIDES", "{}"))
 export_type_properties = {
@@ -38,6 +59,10 @@ scene.bfu_use_text_additional_data = True
 for name, value in export_type_overrides.items():
     if value != "as_in_file":
         setattr(scene, export_type_properties[name], value == "force_true")
+if use_temp_folder_for_export:
+    for name, path in temporary_export_paths(output_folder).items():
+        Path(path).mkdir(parents=True, exist_ok=True)
+        setattr(scene, name, str(path))
 if remove_selection_filter:
     scene.bfu_export_selection_filter = 'default'
 print("BME_STAGE=EXPORTING", flush=True)

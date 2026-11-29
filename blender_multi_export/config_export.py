@@ -30,6 +30,7 @@ class ExportJob:
     specific_file_paths: Tuple[Path, ...]
     remove_selection_filter: bool = False
     export_type_overrides: ExportTypeOverrides = ()
+    use_temp_folder_for_export: bool = False
 
 
 @dataclass(frozen=True)

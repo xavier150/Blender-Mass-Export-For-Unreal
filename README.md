@@ -27,11 +27,20 @@ An export configuration contains jobs. Each job specifies the exact `.blend` fil
   "export_jobs": [
     {
       "job_title": "Cobble Rigs",
+      "remove_selection_filter": false,
       "specific_file_paths": ["../../Characters/Cobble_Character/Rig/v4/Cobble.blend"]
     }
   ]
 }
 ```
+
+Job options:
+
+| Parameter | Values | Description |
+|---|---|---|
+| `job_title` | String (required) | Job name displayed in the menu. |
+| `specific_file_paths` | Array of `.blend` paths (required) | Exact files to export; absolute or relative to the configuration file. |
+| `remove_selection_filter` | `true` / `false` (optional; default `false`) | Set `bpy.context.scene.bfu_export_selection_filter` to `'default'` before exporting. When `false`, preserve the scene's saved filter. |
 
 Replace the example path with an existing file. Empty job lists and file lists are allowed. The program displays a menu to select all jobs or one job; a meta configuration also allows selecting a configuration. File existence is checked before exporting. A selection with no files does not start an export.
 

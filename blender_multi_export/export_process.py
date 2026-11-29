@@ -21,8 +21,9 @@ class TaskExportResult(Enum):
 
 class ExportTask():
 
-    def __init__(self, blend_file: str):
+    def __init__(self, blend_file: str, remove_selection_filter: bool = False):
         self.blend_file = blend_file
+        self.remove_selection_filter = remove_selection_filter
 
         self.export_sucess: bool = False
         self.export_attempts: int = 0
@@ -56,7 +57,8 @@ class ExportTask():
         self.last_export_folder = new_folder
 
         script_path = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
-        result, attempts = open_blend_file_and_execute_command(self.blend_file, script_path, new_folder)
+        result, attempts = open_blend_file_and_execute_command(
+            self.blend_file, script_path, new_folder, self.remove_selection_filter)
         self.export_attempts = attempts
         
         end_time = time.time()  # Heure de fin de l'export
@@ -100,8 +102,8 @@ class ExportTasks():
         self.tasks: List[ExportTask]  = []
         self.debug_export_first_file_only = False
 
-    def add_task(self, blend_file: str):
-        self.tasks.append(ExportTask(blend_file))
+    def add_task(self, blend_file: str, remove_selection_filter: bool = False):
+        self.tasks.append(ExportTask(blend_file, remove_selection_filter))
 
     def print_task_list(self):
         if len(self.tasks) > 0:
@@ -201,7 +203,7 @@ def create_export_tasks(export_config: List[config_export.ExportJob]) -> ExportT
                 raise ValueError(f"Job '{job.title}': not a .blend file: {blend_file}")
             if not blend_file.is_file():
                 raise FileNotFoundError(f"Job '{job.title}': file does not exist: {blend_file}")
-            export_tasks.add_task(str(blend_file))
+            export_tasks.add_task(str(blend_file), job.remove_selection_filter)
             print(f"Tâche ajoutée pour : {blend_file}")
     return export_tasks
 
@@ -234,12 +236,14 @@ def get_blender_executable() -> str:
     else:
         return "blender"
 
-def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path, output_folder: Path) -> Tuple[bool, int]:
+def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path, output_folder: Path,
+                                       remove_selection_filter: bool = False) -> Tuple[bool, int]:
     blender_executable = get_blender_executable()
  
     # Définir une variable d'environnement pour passer le dossier de sortie
     env = os.environ.copy()
     env['BLENDER_EXPORT_OUTPUT_FOLDER'] = str(output_folder.resolve())
+    env['BLENDER_EXPORT_REMOVE_SELECTION_FILTER'] = json.dumps(remove_selection_filter)
     
     # Construire la commande pour ouvrir le fichier Blender et exécuter le script
     blender_command: List[str] = [

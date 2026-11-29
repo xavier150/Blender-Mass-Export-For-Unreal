@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Dict, List, Set, Tuple, Union, cast
+from typing import Dict, List, Optional, Set, Tuple, Union, cast
 
 from . import config_export, config_meta
 
@@ -11,9 +11,10 @@ def _non_empty_string(value: object, name: str, path: Path) -> str:
     return value
 
 
-def _check_keys(data: Dict[str, object], expected: Set[str], path: Path, context: str = "configuration") -> None:
+def _check_keys(data: Dict[str, object], expected: Set[str], path: Path, context: str = "configuration",
+                optional: Optional[Set[str]] = None) -> None:
     missing = expected - data.keys()
-    unknown = data.keys() - expected
+    unknown = data.keys() - expected - (optional or set())
     if missing:
         raise ValueError(f"{path}: {context} is missing keys: {', '.join(sorted(missing))}")
     if unknown:
@@ -44,10 +45,14 @@ def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.E
         if not isinstance(value, dict):
             raise ValueError(f"{path}: job {index} must be an object")
         job = cast(Dict[str, object], value)
-        _check_keys(job, {"job_title", "specific_file_paths"}, path, f"job {index}")
+        _check_keys(job, {"job_title", "specific_file_paths"}, path, f"job {index}",
+                    optional={"remove_selection_filter"})
         job_title = _non_empty_string(job["job_title"], f"job {index} job_title", path)
         paths = _load_paths(job["specific_file_paths"], f"job {index} specific_file_paths", path)
-        parsed_jobs.append(config_export.ExportJob(job_title, paths))
+        remove_selection_filter = job.get("remove_selection_filter", False)
+        if not isinstance(remove_selection_filter, bool):
+            raise ValueError(f"{path}: job {index} remove_selection_filter must be a boolean")
+        parsed_jobs.append(config_export.ExportJob(job_title, paths, remove_selection_filter))
     return config_export.ExportConfig(title, tuple(parsed_jobs))
 
 

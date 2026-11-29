@@ -7,6 +7,7 @@ from typing import Tuple
 class ExportJob:
     title: str
     specific_file_paths: Tuple[Path, ...]
+    remove_selection_filter: bool = False
 
 
 @dataclass(frozen=True)

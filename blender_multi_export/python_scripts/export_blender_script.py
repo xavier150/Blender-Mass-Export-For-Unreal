@@ -7,8 +7,13 @@ from pathlib import Path
 import bpy
 
 output_folder = Path(os.environ["BLENDER_EXPORT_OUTPUT_FOLDER"])
+remove_selection_filter = json.loads(os.environ.get("BLENDER_EXPORT_REMOVE_SELECTION_FILTER", "false"))
+if not isinstance(remove_selection_filter, bool):
+    raise ValueError("BLENDER_EXPORT_REMOVE_SELECTION_FILTER must be a JSON boolean.")
 
 print('######### START EXPORT #########')
+if remove_selection_filter:
+    bpy.context.scene.bfu_export_selection_filter = 'default'
 if bpy.ops.object.exportforunreal() != {'FINISHED'}:
     raise RuntimeError("Blender export was cancelled.")
 

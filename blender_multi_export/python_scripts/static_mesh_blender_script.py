@@ -1,5 +1,6 @@
 print('######### PREPARE BLENDER SCENE (STATIC Mesh) #########')
 import bpy
+import os
 from pathlib import Path
 
 # Récupérer le dossier de sortie depuis la variable d'environnement

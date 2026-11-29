@@ -7,6 +7,7 @@ import json
 from typing import List, Tuple
 from . import bpl
 from . import config
+from . import config_export
 from enum import Enum
 from pathlib import Path
 
@@ -177,20 +178,19 @@ class ExportTasks():
 
         return total_assets, total_frames
 
-def create_export_tasks(export_config: List[Tuple[str, str]]) -> ExportTasks:
+def create_export_tasks(export_config: List[config_export.ExportJob]) -> ExportTasks:
     export_tasks = ExportTasks()
 
-    for export_folder, export_type in export_config:
-        if not os.path.isdir(export_folder):
-            print(f"Le dossier spécifié n'existe pas : {export_folder}")
-
-        for root, _, files in os.walk(export_folder):  # dirs non utilisé ici
-            for file in files:
-                print(file)
-                if file.endswith('.blend'):
-                    blend_file = os.path.abspath(os.path.join(root, file))
-                    export_tasks.add_task(blend_file, export_type)
-                    print(f"Tâche ajoutée pour : {blend_file}")
+    for job in export_config:
+        if not job.specific_file_paths:
+            print(f"Job '{job.title}' has no files configured.")
+        for blend_file in job.specific_file_paths:
+            if blend_file.suffix.lower() != ".blend":
+                raise ValueError(f"Job '{job.title}': not a .blend file: {blend_file}")
+            if not blend_file.is_file():
+                raise FileNotFoundError(f"Job '{job.title}': file does not exist: {blend_file}")
+            export_tasks.add_task(str(blend_file), job.export_type)
+            print(f"Tâche ajoutée pour : {blend_file}")
     return export_tasks
 
 def clear_export_folder():

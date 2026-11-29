@@ -44,13 +44,10 @@ def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.E
         if not isinstance(value, dict):
             raise ValueError(f"{path}: job {index} must be an object")
         job = cast(Dict[str, object], value)
-        _check_keys(job, {"job_title", "specific_file_paths", "export_type"}, path, f"job {index}")
+        _check_keys(job, {"job_title", "specific_file_paths"}, path, f"job {index}")
         job_title = _non_empty_string(job["job_title"], f"job {index} job_title", path)
-        export_type = _non_empty_string(job["export_type"], f"job {index} export_type", path)
-        if export_type not in ("ANIMATIONS", "SKELETAL_MESH", "STATIC_MESH", "TEST"):
-            raise ValueError(f"{path}: job {index} has an invalid export_type: {export_type!r}")
         paths = _load_paths(job["specific_file_paths"], f"job {index} specific_file_paths", path)
-        parsed_jobs.append(config_export.ExportJob(job_title, paths, export_type))
+        parsed_jobs.append(config_export.ExportJob(job_title, paths))
     return config_export.ExportConfig(title, tuple(parsed_jobs))
 
 

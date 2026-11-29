@@ -21,9 +21,8 @@ class TaskExportResult(Enum):
 
 class ExportTask():
 
-    def __init__(self, blend_file: str, export_type: str):
+    def __init__(self, blend_file: str):
         self.blend_file = blend_file
-        self.export_type = export_type
 
         self.export_sucess: bool = False
         self.export_attempts: int = 0
@@ -36,7 +35,7 @@ class ExportTask():
         else:
             string_start = f"- ({str(index)}) - "
 
-        print(f"{string_start}{self.export_type}, {self.blend_file}")
+        print(f"{string_start}{self.blend_file}")
 
     def export_blend_file(self):
         # Clean
@@ -52,25 +51,8 @@ class ExportTask():
         new_folder: Path = create_unique_folder(config.export_folder, "export_anim")
         self.last_export_folder = new_folder
 
-        # Relative script path
-        test_file_path = Path(__file__).parent / "python_scripts/test_blender_script.py"
-        skeletal_mesh_file_path = Path(__file__).parent / "python_scripts/skeletal_mesh_blender_script.py"
-        static_mesh_file_path = Path(__file__).parent / "python_scripts/static_mesh_blender_script.py"
-        animation_file_path = Path(__file__).parent / "python_scripts/animation_blender_script.py"
-
-
-        if self.export_type == "TEST":
-            result, attempts = open_blend_file_and_execute_command(self.blend_file, test_file_path, new_folder)
-        elif self.export_type == "SKELETAL_MESH":
-            result, attempts = open_blend_file_and_execute_command(self.blend_file, skeletal_mesh_file_path, new_folder)
-        elif self.export_type == "STATIC_MESH":
-            result, attempts = open_blend_file_and_execute_command(self.blend_file, static_mesh_file_path, new_folder)
-        elif self.export_type == "ANIMATIONS":
-            result, attempts = open_blend_file_and_execute_command(self.blend_file, animation_file_path, new_folder)
-        else:
-            print("Unknown export type: " + self.export_type)
-            result = False
-            attempts = 0
+        script_path = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
+        result, attempts = open_blend_file_and_execute_command(self.blend_file, script_path, new_folder)
         self.export_attempts = attempts
         
         end_time = time.time()  # Heure de fin de l'export
@@ -104,8 +86,8 @@ class ExportTasks():
         self.tasks: List[ExportTask]  = []
         self.debug_export_first_file_only = False
 
-    def add_task(self, blend_file: str, export_type: str):
-        self.tasks.append(ExportTask(blend_file, export_type))
+    def add_task(self, blend_file: str):
+        self.tasks.append(ExportTask(blend_file))
 
     def print_task_list(self):
         if len(self.tasks) > 0:
@@ -189,7 +171,7 @@ def create_export_tasks(export_config: List[config_export.ExportJob]) -> ExportT
                 raise ValueError(f"Job '{job.title}': not a .blend file: {blend_file}")
             if not blend_file.is_file():
                 raise FileNotFoundError(f"Job '{job.title}': file does not exist: {blend_file}")
-            export_tasks.add_task(str(blend_file), job.export_type)
+            export_tasks.add_task(str(blend_file))
             print(f"Tâche ajoutée pour : {blend_file}")
     return export_tasks
 

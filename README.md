@@ -17,7 +17,7 @@ A meta configuration groups independent export configurations:
 }
 ```
 
-An export configuration contains jobs. Each job specifies its export type and the exact `.blend` files to export:
+An export configuration contains jobs. Each job specifies the exact `.blend` files to export:
 
 ```json
 {
@@ -25,22 +25,21 @@ An export configuration contains jobs. Each job specifies its export type and th
   "export_jobs": [
     {
       "job_title": "Cobble Rigs",
-      "specific_file_paths": ["../../Characters/Cobble_Character/Rig/v4/Cobble.blend"],
-      "export_type": "SKELETAL_MESH"
+      "specific_file_paths": ["../../Characters/Cobble_Character/Rig/v4/Cobble.blend"]
     }
   ]
 }
 ```
 
-Replace the example path with an existing file. Valid export types are `SKELETAL_MESH`, `STATIC_MESH`, `ANIMATIONS`, and `TEST` (which runs a test script instead of an export). Empty job lists and file lists are allowed. The program displays a menu to select all jobs or one job; a meta configuration also allows selecting a configuration. File existence is checked before exporting. A selection with no files does not start an export.
+Replace the example path with an existing file. Empty job lists and file lists are allowed. The program displays a menu to select all jobs or one job; a meta configuration also allows selecting a configuration. File existence is checked before exporting. A selection with no files does not start an export.
 
 The output folder and Blender executable remain configured in Python. **The output folder is cleared before each export.** `ImportAssetData.json` is generated export data, not a configuration file.
 
 ## Blender scripts
 
-The scripts `animation_blender_script.py`, `skeletal_mesh_blender_script.py`, `static_mesh_blender_script.py`, and `test_blender_script.py` are legacy and are still used by the current export types. The new `export_blender_script.py` is a minimal script prepared for future use; it does not yet configure the output folder or replace the legacy scripts.
+All jobs now use `export_blender_script.py`, which calls the add-on's export operator using the settings saved in the Blender scene. It does not override export categories or output paths. The scripts `animation_blender_script.py`, `skeletal_mesh_blender_script.py`, `static_mesh_blender_script.py`, and `test_blender_script.py` are legacy and are no longer used.
 
-@TODO: Remove the export types and migrate away from the legacy scripts in a future update.
+@TODO: Adapt output tracking to scene-defined paths. The runner still looks for `ImportAssetData.json` in its temporary task folder; if the scene exports elsewhere, it reports `MISSING_DATA`.
 
 ## Additional Notes
 

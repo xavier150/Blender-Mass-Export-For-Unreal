@@ -14,3 +14,10 @@ class ExportJob:
 class ExportConfig:
     title: str
     jobs: Tuple[ExportJob, ...]
+    max_parallel: int = 1
+
+
+@dataclass(frozen=True)
+class ExportSelection:
+    jobs: Tuple[ExportJob, ...]
+    max_parallel: int = 1

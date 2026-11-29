@@ -7,3 +7,4 @@ from typing import Tuple
 class MetaConfig:
     title: str
     config_paths: Tuple[Path, ...]
+    max_parallel: int = 1

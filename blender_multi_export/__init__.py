@@ -1,5 +1,6 @@
 import importlib
 from . import bpl
+from . import console_ui
 from . import main
 from . import config_user_Input
 from . import export_process
@@ -13,6 +14,8 @@ if "main" in locals():
     importlib.reload(main)
 if "bpl" in locals():
     importlib.reload(bpl)
+if "console_ui" in locals():
+    importlib.reload(console_ui)
 if "config_user_Input" in locals():
     importlib.reload(config_user_Input)
 if "export_process" in locals():

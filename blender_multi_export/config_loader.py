@@ -34,7 +34,7 @@ def _load_paths(value: object, name: str, path: Path) -> Tuple[Path, ...]:
 
 
 def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.ExportConfig:
-    _check_keys(data, {"config_title", "export_jobs"}, path)
+    _check_keys(data, {"config_title", "export_jobs"}, path, optional={"max_parallel"})
     title = _non_empty_string(data["config_title"], "config_title", path)
     jobs = data["export_jobs"]
     if not isinstance(jobs, list):
@@ -53,16 +53,23 @@ def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.E
         if not isinstance(remove_selection_filter, bool):
             raise ValueError(f"{path}: job {index} remove_selection_filter must be a boolean")
         parsed_jobs.append(config_export.ExportJob(job_title, paths, remove_selection_filter))
-    return config_export.ExportConfig(title, tuple(parsed_jobs))
+    return config_export.ExportConfig(title, tuple(parsed_jobs), _load_max_parallel(data, path))
+
+
+def _load_max_parallel(data: Dict[str, object], path: Path) -> int:
+    value = data.get("max_parallel", 1)
+    if type(value) is not int or value < 1:
+        raise ValueError(f"{path}: max_parallel must be a positive integer")
+    return value
 
 
 def _parse_meta_config(data: Dict[str, object], path: Path) -> config_meta.MetaConfig:
-    _check_keys(data, {"config_title", "config_paths"}, path)
+    _check_keys(data, {"config_title", "config_paths"}, path, optional={"max_parallel"})
     title = _non_empty_string(data["config_title"], "config_title", path)
     paths = _load_paths(data["config_paths"], "config_paths", path)
     if not paths:
         raise ValueError(f"{path}: config_paths must not be empty")
-    return config_meta.MetaConfig(title, paths)
+    return config_meta.MetaConfig(title, paths, _load_max_parallel(data, path))
 
 
 def load_config(path: Path) -> Union[config_export.ExportConfig, config_meta.MetaConfig]:

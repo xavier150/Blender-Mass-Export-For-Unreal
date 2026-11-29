@@ -4,7 +4,7 @@ import time
 import subprocess
 import shutil
 import json
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple, cast
 from . import bpl
 from . import config
 from . import config_export
@@ -27,6 +27,8 @@ class ExportTask():
         self.export_sucess: bool = False
         self.export_attempts: int = 0
         self.last_export_folder: Path = Path()
+        self.import_asset_data_path: Optional[Path] = None
+        self.import_asset_script_path: Optional[Path] = None
         self.export_result: TaskExportResult = TaskExportResult.NOT_STARTED
 
     def print_task(self, index: int = -1):
@@ -42,6 +44,8 @@ class ExportTask():
         self.export_sucess = False
         self.export_attempts = 0
         self.last_export_folder = Path()
+        self.import_asset_data_path = None
+        self.import_asset_script_path = None
         self.export_result = TaskExportResult.NOT_STARTED
 
         blend_file = os.path.basename(self.blend_file)
@@ -59,12 +63,20 @@ class ExportTask():
         elapsed_time = end_time - start_time  # Durée écoulée en secondes
         print(f"Export finished in {elapsed_time:.2f}s")
 
-        info_file_path = os.path.abspath(os.path.join(new_folder, "ImportAssetData.json"))
-        print("->", blend_file, info_file_path)
-
-        # Vérifier si le fichier existe
         if result:
-            if os.path.isfile(info_file_path):  # Vérification stricte pour un fichier
+            try:
+                data_path, import_script_path = load_export_paths(new_folder / "export_paths.json")
+            except (OSError, ValueError) as error:
+                print(f"Missing export path data for {blend_file}: {error}")
+                self.export_result = TaskExportResult.MISSING_DATA
+                return
+            self.import_asset_data_path = data_path
+            self.import_asset_script_path = import_script_path
+            self.last_export_folder = data_path.parent
+            print("->", blend_file, data_path)
+
+            missing_files = [path for path in (data_path, import_script_path) if not path.is_file()]
+            if not missing_files:
                 if attempts == 1:
                     self.export_sucess = True
                     self.export_result = TaskExportResult.SUCCESS
@@ -72,6 +84,8 @@ class ExportTask():
                     self.export_sucess = True
                     self.export_result = TaskExportResult.SUCCESS_WITH_MULTI_ATTEMPTS
             else:
+                for path in missing_files:
+                    print(f"Missing export file: {path}")
                 self.export_sucess = False
                 self.export_result = TaskExportResult.MISSING_DATA
         else:
@@ -108,9 +122,8 @@ class ExportTasks():
 
     def print_import_commands(self):
         for task in self.tasks:
-            if task.export_sucess:
-                import_command = os.path.abspath(os.path.join(task.last_export_folder, "import_asset_script.py"))
-                print('py "{0}"'.format(import_command))
+            if task.export_sucess and task.import_asset_script_path is not None:
+                print('py "{0}"'.format(task.import_asset_script_path))
 
     def get_exported_animation_stats(self):
         total_assets = 0
@@ -120,9 +133,9 @@ class ExportTasks():
             asset_count = 0
             frames_count = 0
 
-            info_file_path = os.path.abspath(os.path.join(task.last_export_folder, "ImportAssetData.json"))
-            if os.path.exists(info_file_path):
-                with open(info_file_path, 'r') as json_file:
+            info_file_path = task.import_asset_data_path
+            if task.export_sucess and info_file_path is not None and info_file_path.is_file():
+                with info_file_path.open(encoding="utf-8") as json_file:
                     data = json.load(json_file)
                     assets = data.get("assets", [])
                     info = data.get("info", {})
@@ -159,6 +172,23 @@ class ExportTasks():
                 print(bpl.color_set.red(animation_stat))
 
         return total_assets, total_frames
+
+def load_export_paths(path: Path) -> Tuple[Path, Path]:
+    with path.open(encoding="utf-8") as file:
+        data: object = json.load(file)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: export paths must be a JSON object")
+    paths_data = cast(Dict[str, object], data)
+    paths: List[Path] = []
+    for key in ("import_asset_data_path", "import_asset_script_path"):
+        value = paths_data.get(key)
+        if not isinstance(value, str) or not value.strip() or "\0" in value:
+            raise ValueError(f"{path}: {key} must be a non-empty path")
+        file_path = Path(value)
+        if not file_path.is_absolute():
+            raise ValueError(f"{path}: {key} must be an absolute path")
+        paths.append(file_path)
+    return paths[0], paths[1]
 
 def create_export_tasks(export_config: List[config_export.ExportJob]) -> ExportTasks:
     export_tasks = ExportTasks()
@@ -227,6 +257,7 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
 
     while attempts < max_attempts:
         attempts += 1
+        (output_folder / "export_paths.json").unlink(missing_ok=True)
         # Exécuter la commande Blender en tant que processus externe
         print(f"Attempt {attempts}/{max_attempts}...")
         result = subprocess.run(blender_command, capture_output=True, text=True, env=env)

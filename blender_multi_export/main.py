@@ -32,7 +32,6 @@ def start_export():
     print("----")
     #export_list.debug_export_first_file_only = True
     export_time_str = export_list.perform_exports()
-    export_list.print_import_commands()
     total_assets, total_frames = export_list.get_exported_animation_stats()
 
     print()
@@ -40,3 +39,4 @@ def start_export():
     print(f"Total assets in all files: {total_assets}")
     print(f"Total number of frames: {total_frames}")
     print(f"Total export time: " + export_time_str)
+    export_list.print_import_commands()

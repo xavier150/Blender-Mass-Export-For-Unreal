@@ -123,9 +123,17 @@ class ExportTasks():
         return timer.get_str_time()
 
     def print_import_commands(self):
-        for task in self.tasks:
-            if task.export_sucess and task.import_asset_script_path is not None:
-                print('py "{0}"'.format(task.import_asset_script_path))
+        commands = [
+            'py "{0}"'.format(task.import_asset_script_path)
+            for task in self.tasks
+            if task.export_sucess and task.import_asset_script_path is not None
+        ]
+        if commands:
+            print()
+            bpl.advprint.print_simple_title("Unreal import commands")
+            print()
+            print("\n".join(commands))
+            print()
 
     def get_exported_animation_stats(self):
         total_assets = 0

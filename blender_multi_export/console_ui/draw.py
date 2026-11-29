@@ -96,16 +96,19 @@ class LiveProgress:
         header = Text(f"Overall: {percent:5.1f}%  Files: {count}", no_wrap=True, overflow="ellipsis")
         bar_width = min(20, max(5, self.console.size.width - 65))
         table = Table(expand=True)
-        table.add_column("Job", ratio=1, no_wrap=True, overflow="ellipsis")
+        table.add_column("Job", ratio=2, no_wrap=True, overflow="ellipsis")
         table.add_column("Status", width=7, no_wrap=True)
         table.add_column("Progress", width=bar_width + 7, no_wrap=True)
         table.add_column("Stage", width=16, no_wrap=True, overflow="ellipsis")
-        table.add_column("File", ratio=2, no_wrap=True, overflow="ellipsis")
+        table.add_column("File", ratio=1, no_wrap=True, overflow="ellipsis")
         styles = {"Pending": "dim", "Running": "cyan", "OK": "green", "Failed": "red"}
         for task, state in zip(self.tasks, states):
             filled = state.percent * bar_width // 100
             bar = f"[{('#' * filled).ljust(bar_width, '-')}] {state.percent:>3}%"
-            table.add_row(Text(task.job_title or Path(task.blend_file).stem),
+            job_label = task.job_title or Path(task.blend_file).stem
+            if task.config_title:
+                job_label = f"[{task.config_title}] {job_label}"
+            table.add_row(Text(job_label),
                           Text(state.status.value, style=styles[state.status.value]),
                           Text(bar), Text(state.stage), Text(Path(task.blend_file).name))
         self.live.update(Group(header, table), refresh=True)

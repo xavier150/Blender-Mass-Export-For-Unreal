@@ -1,5 +1,5 @@
-import os
 import tempfile
+from pathlib import Path
 
 blender_executable = "chemin_vers_blender_executable"
-export_folder = os.path.join(tempfile.gettempdir(), "ExportFolder")
+export_folder = str(Path(tempfile.gettempdir()) / "BFU_Exports")

@@ -71,7 +71,7 @@ def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.E
         overrides = _load_export_type_overrides(job, index, path)
         parsed_jobs.append(config_export.ExportJob(
             job_title, paths, remove_selection_filter, overrides,
-            use_temp_folder_for_export=use_temp_folder_for_export))
+            use_temp_folder_for_export=use_temp_folder_for_export, config_title=title))
     return config_export.ExportConfig(title, tuple(parsed_jobs), _load_max_parallel(data, path))
 
 

@@ -44,10 +44,11 @@ class TaskProgress:
 class ExportTask:
     def __init__(self, blend_file: str, remove_selection_filter: bool = False, job_title: str = "",
                  export_type_overrides: config_export.ExportTypeOverrides = (),
-                 use_temp_folder_for_export: bool = False):
+                 use_temp_folder_for_export: bool = False, config_title: str = ""):
         self.blend_file = blend_file
         self.remove_selection_filter = remove_selection_filter
         self.job_title = job_title
+        self.config_title = config_title
         self.export_type_overrides = export_type_overrides
         self.use_temp_folder_for_export = use_temp_folder_for_export
         self.export_sucess = False
@@ -78,7 +79,7 @@ class ExportTask:
 
         notify(0, "Opening")
         try:
-            folder = create_unique_folder(config.export_folder, "export")
+            folder = create_unique_folder(config.export_folder, f"export_{Path(self.blend_file).stem}")
             self.log_folder = folder
             self.last_export_folder = folder
             script = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
@@ -128,10 +129,10 @@ class ExportTasks:
 
     def add_task(self, blend_file: str, remove_selection_filter: bool = False, job_title: str = "",
                  export_type_overrides: config_export.ExportTypeOverrides = (),
-                 use_temp_folder_for_export: bool = False) -> None:
+                 use_temp_folder_for_export: bool = False, config_title: str = "") -> None:
         self.tasks.append(ExportTask(
             blend_file, remove_selection_filter, job_title, export_type_overrides,
-            use_temp_folder_for_export=use_temp_folder_for_export))
+            use_temp_folder_for_export=use_temp_folder_for_export, config_title=config_title))
 
     def print_task_list(self) -> None:
         if not self.tasks:
@@ -235,7 +236,8 @@ def create_export_tasks(export_config: List[config_export.ExportJob], max_parall
             if not path.is_file():
                 raise FileNotFoundError(f"Job '{job.title}': file does not exist: {path}")
             tasks.add_task(str(path), job.remove_selection_filter, job.title, job.export_type_overrides,
-                           use_temp_folder_for_export=job.use_temp_folder_for_export)
+                           use_temp_folder_for_export=job.use_temp_folder_for_export,
+                           config_title=job.config_title)
     return tasks
 
 
@@ -246,6 +248,7 @@ def prepare_export_folder() -> None:
 
 def create_unique_folder(base_folder: str, prefix: str) -> Path:
     Path(base_folder).mkdir(parents=True, exist_ok=True)
+    # mkdtemp adds a random suffix and creates the directory atomically.
     return Path(tempfile.mkdtemp(prefix=f"{prefix}_", dir=base_folder))
 
 

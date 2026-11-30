@@ -225,12 +225,41 @@ def load_export_paths(path: Path) -> Tuple[Path, Path]:
     return paths[0], paths[1]
 
 
+def _collect_job_file_paths(job: config_export.ExportJob) -> List[Path]:
+    # Preserve explicit entries; deduplicate only files discovered through folders.
+    paths = list(job.specific_file_paths)
+    seen = {os.path.normcase(os.path.realpath(path)) for path in paths}
+
+    def raise_scan_error(error: OSError) -> None:
+        raise error
+
+    for folder in job.files_in_paths:
+        if not folder.exists():
+            raise FileNotFoundError(f"Job '{job.title}': directory does not exist: {folder}")
+        if not folder.is_dir():
+            raise NotADirectoryError(f"Job '{job.title}': not a directory: {folder}")
+        discovered: List[Path] = []
+        # The error callback prevents unreadable subfolders from being silently skipped.
+        for directory, _, filenames in os.walk(folder, onerror=raise_scan_error):
+            for filename in filenames:
+                path = Path(directory) / filename
+                if path.suffix.lower() == ".blend":
+                    discovered.append(path.resolve())
+        for path in sorted(discovered, key=lambda item: item.as_posix()):
+            key = os.path.normcase(os.path.realpath(path))
+            if key not in seen:
+                seen.add(key)
+                paths.append(path)
+    return paths
+
+
 def create_export_tasks(export_config: List[config_export.ExportJob], max_parallel: int = 1) -> ExportTasks:
     tasks = ExportTasks(max_parallel)
     for job in export_config:
-        if not job.specific_file_paths:
-            draw.message(f"Job '{job.title}' has no files configured.")
-        for path in job.specific_file_paths:
+        paths = _collect_job_file_paths(job)
+        if not paths:
+            draw.message(f"Job '{job.title}': no .blend files to export.")
+        for path in paths:
             if path.suffix.lower() != ".blend":
                 raise ValueError(f"Job '{job.title}': not a .blend file: {path}")
             if not path.is_file():

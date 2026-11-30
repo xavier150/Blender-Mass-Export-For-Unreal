@@ -54,9 +54,12 @@ Job options:
 | Parameter | Values | Description |
 |---|---|---|
 | `job_title` | String (required) | Job name displayed in the menu. |
-| `specific_file_paths` | Array of `.blend` paths (required) | Files to export. |
+| `specific_file_paths` | Array of `.blend` paths | Explicit files to export. |
+| `files_in_paths` | Array of directory paths | Find `.blend` files recursively, including subfolders. |
 | `remove_selection_filter` | `true` / `false`; default `false` | Remove the scene's export selection restriction. |
 | `use_temp_folder_for_export` | `true` / `false`; default `false` | Export under a unique temporary `ExportedAssets` folder, retained for Unreal imports. |
+
+Provide `specific_file_paths`, `files_in_paths`, or both. Example: `"files_in_paths": ["Assets/Animations"]`. Directory searches do not add files already listed or discovered.
 
 Export modes are independent: `as_in_file` (default) preserves the scene setting, `force_true` enables it, and `force_false` disables it.
 

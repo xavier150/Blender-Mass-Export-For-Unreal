@@ -27,11 +27,12 @@ ExportTypeOverrides = Tuple[Tuple[str, ExportOverride], ...]
 @dataclass(frozen=True)
 class ExportJob:
     title: str
-    specific_file_paths: Tuple[Path, ...]
+    specific_file_paths: Tuple[Path, ...] = ()
     remove_selection_filter: bool = False
     export_type_overrides: ExportTypeOverrides = ()
     use_temp_folder_for_export: bool = False
     config_title: str = ""
+    files_in_paths: Tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True)

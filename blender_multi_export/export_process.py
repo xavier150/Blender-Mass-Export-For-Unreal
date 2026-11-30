@@ -14,6 +14,9 @@ from . import bpl, config, config_export
 from .console_ui import draw
 
 
+LOG_HEADER = "Blender Mass Export log\n"
+
+
 class TaskExportResult(Enum):
     NOT_STARTED = 1
     SUCCESS = 2
@@ -59,7 +62,8 @@ class ExportTask:
         self.export_result = TaskExportResult.NOT_STARTED
         self.progress = TaskProgress()
         self.error = ""
-        self.log_folder: Optional[Path] = None
+        self.log_path: Optional[Path] = None
+        self.workspace_folder: Optional[Path] = None
 
     def print_task(self, index: int = -1) -> None:
         draw.show_task(self, index)
@@ -71,6 +75,8 @@ class ExportTask:
         self.import_asset_script_path = None
         self.export_result = TaskExportResult.NOT_STARTED
         self.error = ""
+        self.log_path = None
+        self.workspace_folder = None
 
         def notify(completed: int, stage: str) -> None:
             self.progress = TaskProgress(TaskStatus.RUNNING, completed, stage)
@@ -80,15 +86,16 @@ class ExportTask:
         notify(0, "Opening")
         try:
             folder = create_unique_folder(config.export_folder, f"export_{Path(self.blend_file).stem}")
-            self.log_folder = folder
+            self.workspace_folder = folder
             self.last_export_folder = folder
+            self.log_path = create_log_file(Path(self.blend_file).stem)
             script = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
             success, self.export_attempts = open_blend_file_and_execute_command(
                 self.blend_file, script, folder, self.remove_selection_filter, notify,
                 export_type_overrides=self.export_type_overrides,
-                use_temp_folder_for_export=self.use_temp_folder_for_export)
+                use_temp_folder_for_export=self.use_temp_folder_for_export, log_path=self.log_path)
             if not success:
-                self.error = f"Blender failed after {self.export_attempts} attempt(s). Logs: {folder}"
+                self.error = f"Blender failed after {self.export_attempts} attempt(s)."
                 self.export_result = TaskExportResult.FAIL
             else:
                 notify(3, "Validating files")
@@ -156,8 +163,8 @@ class ExportTasks:
         for task in tasks:
             if task.error:
                 draw.message(f"ERROR: {task.job_title}: {task.blend_file}: {task.error}")
-            if task.log_folder is not None:
-                draw.message(f"Logs: {task.log_folder}")
+            if task.log_path is not None:
+                draw.message(f"Log: {task.log_path}")
         return timer.get_str_time()
 
     def print_import_commands(self) -> None:
@@ -276,6 +283,32 @@ def prepare_export_folder() -> None:
     Path(config.export_folder).mkdir(parents=True, exist_ok=True)
 
 
+def prepare_logs_folder() -> None:
+    config.logs_folder.mkdir(parents=True, exist_ok=True)
+    for path in config.logs_folder.glob("export_*.log"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open(encoding="utf-8", errors="replace") as file:
+            owned = file.readline() == LOG_HEADER
+        if owned:
+            path.unlink()
+
+
+def create_log_file(blend_name: str) -> Path:
+    config.logs_folder.mkdir(parents=True, exist_ok=True)
+    index = 1
+    while True:
+        suffix = "" if index == 1 else f"_{index}"
+        path = config.logs_folder / f"export_{blend_name}{suffix}.log"
+        try:
+            with path.open("x", encoding="utf-8") as file:
+                file.write(LOG_HEADER)
+        except FileExistsError:
+            index += 1
+        else:
+            return path
+
+
 def create_unique_folder(base_folder: str, prefix: str) -> Path:
     Path(base_folder).mkdir(parents=True, exist_ok=True)
     # mkdtemp adds a random suffix and creates the directory atomically.
@@ -294,7 +327,10 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                                        remove_selection_filter: bool = False,
                                        progress: Optional[Callable[[int, str], None]] = None,
                                        export_type_overrides: config_export.ExportTypeOverrides = (),
-                                       use_temp_folder_for_export: bool = False) -> Tuple[bool, int]:
+                                       use_temp_folder_for_export: bool = False,
+                                       log_path: Optional[Path] = None) -> Tuple[bool, int]:
+    if log_path is None:
+        log_path = create_log_file(Path(blend_file_path).stem)
     env = os.environ.copy()
     env["BLENDER_EXPORT_OUTPUT_FOLDER"] = str(output_folder.resolve())
     env["BLENDER_EXPORT_REMOVE_SELECTION_FILTER"] = json.dumps(remove_selection_filter)
@@ -310,9 +346,8 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
             progress(0, f"Opening ({attempt}/10)")
         (output_folder / "export_paths.json").unlink(missing_ok=True)
         has_error = False
-        log_path = output_folder / f"blender_attempt_{attempt}.log"
-        with log_path.open("w", encoding="utf-8") as log:
-            log.write(f"Command: {command!r}\n")
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write(f"\nAttempt {attempt}/10\nCommand: {command!r}\n")
             with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace", bufsize=1, env=env) as process:
                 assert process.stdout is not None

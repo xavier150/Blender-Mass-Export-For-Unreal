@@ -5,6 +5,7 @@ from .console_ui import draw
 
 def main():
     draw.show_intro()
+    export_process.prepare_logs_folder()
     start_export()
 
 

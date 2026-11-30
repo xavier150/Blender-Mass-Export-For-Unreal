@@ -12,6 +12,7 @@ python run_blender_multi_export.py
 ```
 
 Enter a JSON configuration path and select jobs. Copy the final `py "..."` commands into the Unreal Editor console.
+Blender logs are saved in `logs`; logs created by this tool are reset when it starts.
 
 ## Configuration
 

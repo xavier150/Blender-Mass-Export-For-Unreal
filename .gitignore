@@ -1,5 +1,6 @@
 # Project Details
 tests
+logs
 
 # Python bytecode and caches
 __pycache__/

@@ -264,8 +264,9 @@ def create_export_tasks(export_config: List[config_export.ExportJob], max_parall
                 raise ValueError(f"Job '{job.title}': not a .blend file: {path}")
             if not path.is_file():
                 raise FileNotFoundError(f"Job '{job.title}': file does not exist: {path}")
-            tasks.add_task(str(path), job.remove_selection_filter, job.title, job.export_type_overrides,
-                           use_temp_folder_for_export=job.use_temp_folder_for_export,
+            tasks.add_task(str(path), job.settings.remove_selection_filter, job.title,
+                           job.settings.export_type_overrides,
+                           use_temp_folder_for_export=job.settings.use_temp_folder_for_export,
                            config_title=job.config_title)
     return tasks
 

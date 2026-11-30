@@ -33,12 +33,12 @@ An export configuration lists `.blend` files by job:
 {
   "config_title": "Rigs",
   "max_parallel": 1,
+  "remove_selection_filter": false,
+  "use_temp_folder_for_export": false,
+  "skeletal_export_mode": "force_true",
   "export_jobs": [
     {
       "job_title": "Cobble Rigs",
-      "remove_selection_filter": false,
-      "use_temp_folder_for_export": false,
-      "skeletal_export_mode": "force_true",
       "specific_file_paths": ["Assets/Cobble.blend"]
     }
   ]
@@ -48,6 +48,10 @@ An export configuration lists `.blend` files by job:
 | Configuration option | Values | Description |
 |---|---|---|
 | `max_parallel` | Positive integer; default `1` | Maximum simultaneous Blender processes. The startup configuration sets the limit; a meta configuration overrides its children. |
+| `remove_selection_filter` | `true` / `false`; default `false` | Remove the scene's export selection restriction. |
+| `use_temp_folder_for_export` | `true` / `false`; default `false` | Export under a unique temporary `ExportedAssets` folder, retained for Unreal imports. |
+
+Export settings apply to all jobs in their export configuration, including when launched through a meta configuration.
 
 Job options:
 
@@ -56,12 +60,9 @@ Job options:
 | `job_title` | String (required) | Job name displayed in the menu. |
 | `specific_file_paths` | Array of `.blend` paths | Explicit files to export. |
 | `files_in_paths` | Array of directory paths | Find `.blend` files recursively, including subfolders. |
-| `remove_selection_filter` | `true` / `false`; default `false` | Remove the scene's export selection restriction. |
-| `use_temp_folder_for_export` | `true` / `false`; default `false` | Export under a unique temporary `ExportedAssets` folder, retained for Unreal imports. |
-
 Provide `specific_file_paths`, `files_in_paths`, or both. Example: `"files_in_paths": ["Assets/Animations"]`. Directory searches do not add files already listed or discovered.
 
-Export modes are independent: `as_in_file` (default) preserves the scene setting, `force_true` enables it, and `force_false` disables it.
+Export modes belong at the configuration root and are independent: `as_in_file` (default) preserves the scene setting, `force_true` enables it, and `force_false` disables it.
 
 | Parameter | Export type |
 |---|---|

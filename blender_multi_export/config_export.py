@@ -25,14 +25,19 @@ ExportTypeOverrides = Tuple[Tuple[str, ExportOverride], ...]
 
 
 @dataclass(frozen=True)
-class ExportJob:
-    title: str
-    specific_file_paths: Tuple[Path, ...] = ()
+class ExportSettings:
     remove_selection_filter: bool = False
     export_type_overrides: ExportTypeOverrides = ()
     use_temp_folder_for_export: bool = False
+
+
+@dataclass(frozen=True)
+class ExportJob:
+    title: str
+    specific_file_paths: Tuple[Path, ...] = ()
     config_title: str = ""
     files_in_paths: Tuple[Path, ...] = ()
+    settings: ExportSettings = ExportSettings()
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,7 @@ class ExportConfig:
     title: str
     jobs: Tuple[ExportJob, ...]
     max_parallel: int = 1
+    settings: ExportSettings = ExportSettings()
 
 
 @dataclass(frozen=True)

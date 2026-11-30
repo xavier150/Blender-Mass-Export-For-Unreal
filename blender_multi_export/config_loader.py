@@ -33,21 +33,31 @@ def _load_paths(value: object, name: str, path: Path) -> Tuple[Path, ...]:
     return tuple(resolved_paths)
 
 
-def _load_export_type_overrides(job: Dict[str, object], index: int, path: Path) -> config_export.ExportTypeOverrides:
+def _load_export_type_overrides(data: Dict[str, object], path: Path) -> config_export.ExportTypeOverrides:
     overrides: List[Tuple[str, config_export.ExportOverride]] = []
     for name in config_export.EXPORT_TYPE_MODES:
-        if name not in job:
+        if name not in data:
             continue
-        value = job[name]
+        value = data[name]
         if not isinstance(value, str) or value not in tuple(config_export.ExportOverride):
-            raise ValueError(f"{path}: job {index} {name} must be as_in_file, force_true or force_false")
+            raise ValueError(f"{path}: {name} must be as_in_file, force_true or force_false")
         overrides.append((name, config_export.ExportOverride(value)))
     return tuple(overrides)
 
 
 def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.ExportConfig:
-    _check_keys(data, {"config_title", "export_jobs"}, path, optional={"max_parallel"})
+    _check_keys(data, {"config_title", "export_jobs"}, path,
+                optional={"max_parallel", "remove_selection_filter", "use_temp_folder_for_export",
+                          *config_export.EXPORT_TYPE_MODES})
     title = _non_empty_string(data["config_title"], "config_title", path)
+    remove_selection_filter = data.get("remove_selection_filter", False)
+    if not isinstance(remove_selection_filter, bool):
+        raise ValueError(f"{path}: remove_selection_filter must be a boolean")
+    use_temp_folder_for_export = data.get("use_temp_folder_for_export", False)
+    if not isinstance(use_temp_folder_for_export, bool):
+        raise ValueError(f"{path}: use_temp_folder_for_export must be a boolean")
+    settings = config_export.ExportSettings(
+        remove_selection_filter, _load_export_type_overrides(data, path), use_temp_folder_for_export)
     jobs = data["export_jobs"]
     if not isinstance(jobs, list):
         raise ValueError(f"{path}: export_jobs must be a list")
@@ -58,26 +68,15 @@ def _parse_export_config(data: Dict[str, object], path: Path) -> config_export.E
             raise ValueError(f"{path}: job {index} must be an object")
         job = cast(Dict[str, object], value)
         _check_keys(job, {"job_title"}, path, f"job {index}",
-                    optional={"specific_file_paths", "files_in_paths",
-                              "remove_selection_filter", "use_temp_folder_for_export",
-                              *config_export.EXPORT_TYPE_MODES})
+                    optional={"specific_file_paths", "files_in_paths"})
         if "specific_file_paths" not in job and "files_in_paths" not in job:
             raise ValueError(f"{path}: job {index} must contain specific_file_paths or files_in_paths")
         job_title = _non_empty_string(job["job_title"], f"job {index} job_title", path)
         paths = _load_paths(job.get("specific_file_paths", []), f"job {index} specific_file_paths", path)
         folders = _load_paths(job.get("files_in_paths", []), f"job {index} files_in_paths", path)
-        remove_selection_filter = job.get("remove_selection_filter", False)
-        if not isinstance(remove_selection_filter, bool):
-            raise ValueError(f"{path}: job {index} remove_selection_filter must be a boolean")
-        use_temp_folder_for_export = job.get("use_temp_folder_for_export", False)
-        if not isinstance(use_temp_folder_for_export, bool):
-            raise ValueError(f"{path}: job {index} use_temp_folder_for_export must be a boolean")
-        overrides = _load_export_type_overrides(job, index, path)
         parsed_jobs.append(config_export.ExportJob(
-            job_title, paths, remove_selection_filter, overrides,
-            use_temp_folder_for_export=use_temp_folder_for_export, config_title=title,
-            files_in_paths=folders))
-    return config_export.ExportConfig(title, tuple(parsed_jobs), _load_max_parallel(data, path))
+            job_title, paths, config_title=title, files_in_paths=folders, settings=settings))
+    return config_export.ExportConfig(title, tuple(parsed_jobs), _load_max_parallel(data, path), settings)
 
 
 def _load_max_parallel(data: Dict[str, object], path: Path) -> int:

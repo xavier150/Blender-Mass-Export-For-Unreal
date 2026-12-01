@@ -53,6 +53,7 @@ class TaskProgress:
     status: TaskStatus = TaskStatus.PENDING
     completed: int = 0
     stage: str = "Waiting"
+    elapsed: Optional[float] = None
 
     @property
     def percent(self) -> int:
@@ -97,6 +98,7 @@ class ExportTask:
         self.log_warnings = 0
         self.log_path = None
         self.workspace_folder = None
+        timer = bpl.utils.CounterTimer()
 
         def notify(completed: int, stage: str) -> None:
             self.progress = TaskProgress(TaskStatus.RUNNING, completed, stage)
@@ -149,7 +151,8 @@ class ExportTask:
         self.progress = TaskProgress(
             TaskStatus.OK if self.export_sucess else TaskStatus.FAILED,
             4 if self.export_sucess else self.progress.completed,
-            "Completed" if self.export_sucess else self.export_result.name)
+            "Completed" if self.export_sucess else self.export_result.name,
+            timer.get_time())
         if on_progress is not None:
             on_progress()
 

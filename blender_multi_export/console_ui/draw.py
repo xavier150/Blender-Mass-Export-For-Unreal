@@ -57,13 +57,13 @@ def show_summary(file_count: int, assets: int, frames: int, duration: str,
     print()
     error_label = "error" if errors == 1 else "errors"
     warning_label = "warning" if warnings == 1 else "warnings"
+    print(f"Total export time: {duration}")
     print(f"Summary: {succeeded} succeeded, {failed} failed, "
           f"{errors} {error_label}, {warnings} {warning_label}.")
     print()
     print(f"Total number of files: {file_count}")
     print(f"Total assets in all files: {assets}")
     print(f"Total number of frames: {frames}")
-    print(f"Total export time: {duration}")
 
 
 def show_import_commands(paths: Sequence[Path]) -> None:
@@ -98,6 +98,11 @@ class LiveProgress:
     def refresh(self) -> None:
         count = len(self.tasks)
         states = [task.progress for task in self.tasks]
+        stages = [
+            f"{state.stage} ({bpl.utils.get_formatted_time(state.elapsed, compact=True)})"
+            if state.elapsed is not None else state.stage
+            for state in states
+        ]
         percent = sum(state.percent for state in states) / count if count else 0
         header = Text(f"Overall: {percent:5.1f}%  Files: {count}", no_wrap=True, overflow="ellipsis")
         bar_width = min(20, max(5, self.console.size.width - 65))
@@ -105,10 +110,11 @@ class LiveProgress:
         table.add_column("Job", ratio=2, no_wrap=True, overflow="ellipsis")
         table.add_column("Status", width=7, no_wrap=True)
         table.add_column("Progress", width=bar_width + 7, no_wrap=True)
-        table.add_column("Stage", width=16, no_wrap=True, overflow="ellipsis")
+        table.add_column("Stage", width=max([16] + [len(stage) for stage in stages]),
+                         no_wrap=True, overflow="ellipsis")
         table.add_column("File", ratio=1, no_wrap=True, overflow="ellipsis")
         styles = {"Pending": "dim", "Running": "cyan", "OK": "green", "Failed": "red"}
-        for task, state in zip(self.tasks, states):
+        for task, state, stage in zip(self.tasks, states, stages):
             filled = state.percent * bar_width // 100
             bar = f"[{('#' * filled).ljust(bar_width, '-')}] {state.percent:>3}%"
             job_label = task.job_title or Path(task.blend_file).stem
@@ -116,5 +122,5 @@ class LiveProgress:
                 job_label = f"[{task.config_title}] {job_label}"
             table.add_row(Text(job_label),
                           Text(state.status.value, style=styles[state.status.value]),
-                          Text(bar), Text(state.stage), Text(Path(task.blend_file).name))
+                          Text(bar), Text(stage), Text(Path(task.blend_file).name))
         self.live.update(Group(header, table), refresh=True)

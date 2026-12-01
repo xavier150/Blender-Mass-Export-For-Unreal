@@ -163,8 +163,6 @@ class ExportTasks:
         for task in tasks:
             if task.error:
                 draw.message(f"ERROR: {task.job_title}: {task.blend_file}: {task.error}")
-            if task.log_path is not None:
-                draw.message(f"Log: {task.log_path}")
         return timer.get_str_time()
 
     def print_import_commands(self) -> None:

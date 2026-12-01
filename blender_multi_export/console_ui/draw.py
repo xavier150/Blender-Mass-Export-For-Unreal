@@ -52,7 +52,13 @@ def show_menu(title: str, all_label: str, names: Sequence[str], back_label: str)
     return len(names) + 2
 
 
-def show_summary(file_count: int, assets: int, frames: int, duration: str) -> None:
+def show_summary(file_count: int, assets: int, frames: int, duration: str,
+                 succeeded: int, failed: int, errors: int, warnings: int) -> None:
+    print()
+    error_label = "error" if errors == 1 else "errors"
+    warning_label = "warning" if warnings == 1 else "warnings"
+    print(f"Summary: {succeeded} succeeded, {failed} failed, "
+          f"{errors} {error_label}, {warnings} {warning_label}.")
     print()
     print(f"Total number of files: {file_count}")
     print(f"Total assets in all files: {assets}")

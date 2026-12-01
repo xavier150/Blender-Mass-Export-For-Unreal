@@ -2,6 +2,7 @@ import concurrent.futures
 import json
 import os
 import platform
+import re
 import subprocess
 import tempfile
 import threading
@@ -15,6 +16,21 @@ from .console_ui import draw
 
 
 LOG_HEADER = "Blender Mass Export log\n"
+LOG_MESSAGE_PATTERN = re.compile(
+    r"(?:^(?:\[Rig Updater\]\s+)?|\|\s+)(Warning|Error)(?:[:;]\s*|\s+)(.*)",
+    re.IGNORECASE,
+)
+ANSI_PATTERN = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def log_message_severity(line: str) -> Optional[str]:
+    clean_line = ANSI_PATTERN.sub("", line).strip()
+    message = LOG_MESSAGE_PATTERN.search(clean_line)
+    if message:
+        return message.group(1).lower()
+    if line.strip().startswith(f"- {bpl.color_set.Colors.YELLOW}"):
+        return "warning"
+    return None
 
 
 class TaskExportResult(Enum):
@@ -62,6 +78,8 @@ class ExportTask:
         self.export_result = TaskExportResult.NOT_STARTED
         self.progress = TaskProgress()
         self.error = ""
+        self.log_errors = 0
+        self.log_warnings = 0
         self.log_path: Optional[Path] = None
         self.workspace_folder: Optional[Path] = None
 
@@ -75,6 +93,8 @@ class ExportTask:
         self.import_asset_script_path = None
         self.export_result = TaskExportResult.NOT_STARTED
         self.error = ""
+        self.log_errors = 0
+        self.log_warnings = 0
         self.log_path = None
         self.workspace_folder = None
 
@@ -82,6 +102,13 @@ class ExportTask:
             self.progress = TaskProgress(TaskStatus.RUNNING, completed, stage)
             if on_progress is not None:
                 on_progress()
+
+        def count_log_message(line: str) -> None:
+            severity = log_message_severity(line)
+            if severity == "error":
+                self.log_errors += 1
+            elif severity == "warning":
+                self.log_warnings += 1
 
         notify(0, "Opening")
         try:
@@ -93,7 +120,8 @@ class ExportTask:
             success, self.export_attempts = open_blend_file_and_execute_command(
                 self.blend_file, script, folder, self.remove_selection_filter, notify,
                 export_type_overrides=self.export_type_overrides,
-                use_temp_folder_for_export=self.use_temp_folder_for_export, log_path=self.log_path)
+                use_temp_folder_for_export=self.use_temp_folder_for_export, log_path=self.log_path,
+                log_message=count_log_message)
             if not success:
                 self.error = f"Blender failed after {self.export_attempts} attempt(s)."
                 self.export_result = TaskExportResult.FAIL
@@ -170,6 +198,15 @@ class ExportTasks:
             task.import_asset_script_path for task in self.tasks
             if task.export_sucess and task.import_asset_script_path is not None
         ])
+
+    def get_summary(self) -> Tuple[int, int, int, int]:
+        completed = [task for task in self.tasks
+                     if task.progress.status in (TaskStatus.OK, TaskStatus.FAILED)]
+        succeeded = sum(task.progress.status == TaskStatus.OK for task in completed)
+        failed = len(completed) - succeeded
+        errors = sum(task.log_errors + bool(task.error) for task in completed)
+        warnings = sum(task.log_warnings for task in completed)
+        return succeeded, failed, errors, warnings
 
     def get_exported_animation_stats(self) -> Tuple[int, int]:
         total_assets = 0
@@ -326,7 +363,8 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                                        progress: Optional[Callable[[int, str], None]] = None,
                                        export_type_overrides: config_export.ExportTypeOverrides = (),
                                        use_temp_folder_for_export: bool = False,
-                                       log_path: Optional[Path] = None) -> Tuple[bool, int]:
+                                       log_path: Optional[Path] = None,
+                                       log_message: Optional[Callable[[str], None]] = None) -> Tuple[bool, int]:
     if log_path is None:
         log_path = create_log_file(Path(blend_file_path).stem)
     env = os.environ.copy()
@@ -352,6 +390,8 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                 try:
                     for line in process.stdout:
                         log.write(line)
+                        if log_message is not None:
+                            log_message(line)
                         marker = line.rstrip("\r\n")
                         if marker in stages and progress is not None:
                             progress(*stages[marker])

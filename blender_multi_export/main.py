@@ -28,5 +28,6 @@ def start_export():
     export_time_str = export_list.perform_exports()
     total_assets, total_frames = export_list.get_exported_animation_stats()
 
-    draw.show_summary(len(export_list.tasks), total_assets, total_frames, export_time_str)
+    draw.show_summary(len(export_list.tasks), total_assets, total_frames, export_time_str,
+                      *export_list.get_summary())
     export_list.print_import_commands()

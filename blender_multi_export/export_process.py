@@ -83,6 +83,7 @@ class ExportTask:
         self.log_warnings = 0
         self.log_path: Optional[Path] = None
         self.workspace_folder: Optional[Path] = None
+        self.export_folder: Optional[Path] = None
 
     def print_task(self, index: int = -1) -> None:
         draw.show_task(self, index)
@@ -114,10 +115,11 @@ class ExportTask:
 
         notify(0, "Opening")
         try:
-            folder = create_unique_folder(config.export_folder, f"export_{Path(self.blend_file).stem}")
+            base_folder = self.export_folder if self.export_folder is not None else Path(config.export_folder)
+            folder = create_unique_folder(str(base_folder), f"export_{Path(self.blend_file).stem}")
             self.workspace_folder = folder
             self.last_export_folder = folder
-            self.log_path = create_log_file(Path(self.blend_file).stem)
+            self.log_path = create_log_file(folder)
             script = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
             success, self.export_attempts = open_blend_file_and_execute_command(
                 self.blend_file, script, folder, self.remove_selection_filter, notify,
@@ -181,9 +183,12 @@ class ExportTasks:
     def perform_exports(self) -> str:
         if not self.tasks:
             return "0 seconds"
-        prepare_export_folder()
+        job_folder = prepare_export_folder()
+        draw.message(f"Export and log folder: {job_folder}")
         timer = bpl.utils.CounterTimer()
         tasks = self.tasks[:1] if self.debug_export_first_file_only else self.tasks
+        for task in tasks:
+            task.export_folder = job_folder
         lock = threading.Lock()
         with draw.LiveProgress(tasks) as display:
             def refresh() -> None:
@@ -316,28 +321,25 @@ def create_export_tasks(export_config: List[config_export.ExportJob], max_parall
     return tasks
 
 
-def prepare_export_folder() -> None:
-    # Keep prior task folders: Unreal import scripts reference the exported assets.
-    Path(config.export_folder).mkdir(parents=True, exist_ok=True)
+def prepare_export_folder() -> Path:
+    base_folder = Path(config.export_folder)
+    base_folder.mkdir(parents=True, exist_ok=True)
+    index = 1
+    while True:
+        folder = base_folder / f"Job{index}"
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            index += 1
+        else:
+            return folder
 
 
-def prepare_logs_folder() -> None:
-    config.logs_folder.mkdir(parents=True, exist_ok=True)
-    for path in config.logs_folder.glob("export_*.log"):
-        if path.is_symlink() or not path.is_file():
-            continue
-        with path.open(encoding="utf-8", errors="replace") as file:
-            owned = file.readline() == LOG_HEADER
-        if owned:
-            path.unlink()
-
-
-def create_log_file(blend_name: str) -> Path:
-    config.logs_folder.mkdir(parents=True, exist_ok=True)
+def create_log_file(folder: Path) -> Path:
     index = 1
     while True:
         suffix = "" if index == 1 else f"_{index}"
-        path = config.logs_folder / f"export_{blend_name}{suffix}.log"
+        path = folder / f"export{suffix}.log"
         try:
             with path.open("x", encoding="utf-8") as file:
                 file.write(LOG_HEADER)
@@ -369,7 +371,7 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                                        log_path: Optional[Path] = None,
                                        log_message: Optional[Callable[[str], None]] = None) -> Tuple[bool, int]:
     if log_path is None:
-        log_path = create_log_file(Path(blend_file_path).stem)
+        log_path = create_log_file(output_folder)
     env = os.environ.copy()
     env["BLENDER_EXPORT_OUTPUT_FOLDER"] = str(output_folder.resolve())
     env["BLENDER_EXPORT_REMOVE_SELECTION_FILTER"] = json.dumps(remove_selection_filter)

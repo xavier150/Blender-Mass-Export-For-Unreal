@@ -12,7 +12,7 @@ python run_blender_multi_export.py
 ```
 
 Enter a JSON configuration path and select jobs. Copy the final `py "..."` commands into the Unreal Editor console.
-Each launch uses a numbered folder in `Temp/BFU_Exports`; each export has its own `export.log`.
+Each launch uses a numbered folder in `Temp/BFU_Exports`; each export has a folder named after its Blender file and its own `export.log`. Duplicate names are numbered.
 The summary counts Blender error and warning messages across all attempts, plus export failures.
 Task durations include retries; the total export time is elapsed time, not the sum of parallel tasks.
 

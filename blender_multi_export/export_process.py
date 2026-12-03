@@ -4,7 +4,6 @@ import os
 import platform
 import re
 import subprocess
-import tempfile
 import threading
 from dataclasses import dataclass
 from enum import Enum
@@ -116,7 +115,7 @@ class ExportTask:
         notify(0, "Opening")
         try:
             base_folder = self.export_folder if self.export_folder is not None else Path(config.export_folder)
-            folder = create_unique_folder(str(base_folder), f"export_{Path(self.blend_file).stem}")
+            folder = create_unique_folder(str(base_folder), Path(self.blend_file).stem)
             self.workspace_folder = folder
             self.last_export_folder = folder
             self.log_path = create_log_file(folder)
@@ -350,9 +349,18 @@ def create_log_file(folder: Path) -> Path:
 
 
 def create_unique_folder(base_folder: str, prefix: str) -> Path:
-    Path(base_folder).mkdir(parents=True, exist_ok=True)
-    # mkdtemp adds a random suffix and creates the directory atomically.
-    return Path(tempfile.mkdtemp(prefix=f"{prefix}_", dir=base_folder))
+    base = Path(base_folder)
+    base.mkdir(parents=True, exist_ok=True)
+    index = 1
+    while True:
+        suffix = "" if index == 1 else str(index)
+        folder = base / f"{prefix}{suffix}"
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            index += 1
+        else:
+            return folder
 
 
 def get_blender_executable() -> str:

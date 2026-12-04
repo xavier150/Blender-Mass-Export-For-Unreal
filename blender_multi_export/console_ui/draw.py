@@ -41,15 +41,27 @@ def choose_option(option_count: int) -> int:
         message(f"Invalid choice: {choice}")
 
 
-def show_menu(title: str, all_label: str, names: Sequence[str], back_label: str) -> int:
+def show_menu(title: str, all_label: str, names: Sequence[str], back_label: str,
+              action_labels: Sequence[str] = ()) -> int:
     print(f"\n{title}")
     print(f"[1] {all_label}")
+    for index, label in enumerate(action_labels, start=2):
+        print(f"[{index}] {label}")
     print("---------------")
-    for index, name in enumerate(names, start=2):
+    for index, name in enumerate(names, start=len(action_labels) + 2):
         print(f"[{index}] {name}")
-    print("---------------")
-    print(f"[{len(names) + 2}] {back_label}")
-    return len(names) + 2
+    if names:
+        print("---------------")
+    back_index = len(names) + len(action_labels) + 2
+    print(f"[{back_index}] {back_label}")
+    return back_index
+
+
+def show_operation_summary(operation: str, file_count: int, duration: str,
+                           succeeded: int, failed: int, errors: int, warnings: int) -> None:
+    message(f"\n{operation}: {duration}")
+    message(f"Summary: {succeeded} succeeded, {failed} failed, {errors} errors, {warnings} warnings.")
+    message(f"Total number of files: {file_count}")
 
 
 def show_summary(file_count: int, assets: int, frames: int, duration: str,

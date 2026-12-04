@@ -4,6 +4,20 @@ from pathlib import Path
 from typing import Tuple
 
 
+class Operation(str, Enum):
+    EXPORT = "export"
+    CHECK_ISSUES = "check_potential_issues"
+    AUDIT = "export_audit"
+
+    @property
+    def label(self) -> str:
+        return {
+            Operation.EXPORT: "Export",
+            Operation.CHECK_ISSUES: "Check Potential Issues",
+            Operation.AUDIT: "Get Export Preview Audit",
+        }[self]
+
+
 class ExportOverride(str, Enum):
     AS_IN_FILE = "as_in_file"
     FORCE_TRUE = "force_true"
@@ -52,3 +66,4 @@ class ExportConfig:
 class ExportSelection:
     jobs: Tuple[ExportJob, ...]
     max_parallel: int = 1
+    operation: Operation = Operation.EXPORT

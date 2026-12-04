@@ -63,13 +63,18 @@ class TaskProgress:
 class ExportTask:
     def __init__(self, blend_file: str, remove_selection_filter: bool = False, job_title: str = "",
                  export_type_overrides: config_export.ExportTypeOverrides = (),
-                 use_temp_folder_for_export: bool = False, config_title: str = ""):
+                 use_temp_folder_for_export: bool = False, config_title: str = "",
+                 operation: config_export.Operation = config_export.Operation.EXPORT):
         self.blend_file = blend_file
         self.remove_selection_filter = remove_selection_filter
         self.job_title = job_title
         self.config_title = config_title
         self.export_type_overrides = export_type_overrides
         self.use_temp_folder_for_export = use_temp_folder_for_export
+        self.operation = operation
+        self.check_output = ""
+        self.preview_export_paths: List[str] = []
+        self.preview_import_paths: List[str] = []
         self.export_sucess = False
         self.export_attempts = 0
         self.last_export_folder = Path()
@@ -98,6 +103,9 @@ class ExportTask:
         self.log_warnings = 0
         self.log_path = None
         self.workspace_folder = None
+        self.check_output = ""
+        self.preview_export_paths = []
+        self.preview_import_paths = []
         timer = bpl.utils.CounterTimer()
 
         def notify(completed: int, stage: str) -> None:
@@ -119,27 +127,35 @@ class ExportTask:
             self.workspace_folder = folder
             self.last_export_folder = folder
             self.log_path = create_log_file(folder)
-            script = Path(__file__).parent / "python_scripts" / "export_blender_script.py"
+            script = Path(__file__).parent / "python_scripts" / "blender_task_script.py"
             success, self.export_attempts = open_blend_file_and_execute_command(
                 self.blend_file, script, folder, self.remove_selection_filter, notify,
                 export_type_overrides=self.export_type_overrides,
                 use_temp_folder_for_export=self.use_temp_folder_for_export, log_path=self.log_path,
-                log_message=count_log_message)
+                log_message=count_log_message, operation=self.operation)
             if not success:
                 self.error = f"Blender failed after {self.export_attempts} attempt(s)."
                 self.export_result = TaskExportResult.FAIL
             else:
-                notify(3, "Validating files")
+                notify(3, "Validating results")
                 try:
-                    data_path, script_path = load_export_paths(folder / "export_paths.json")
-                    self.import_asset_data_path = data_path
-                    self.import_asset_script_path = script_path
-                    self.last_export_folder = data_path.parent
-                    missing = [path for path in (data_path, script_path) if not path.is_file()]
-                    if missing:
-                        raise FileNotFoundError("Missing export file(s): " + ", ".join(map(str, missing)))
+                    if self.operation == config_export.Operation.CHECK_ISSUES:
+                        self.check_output = (folder / "check_issues.txt").read_text(encoding="utf-8")
+                    elif self.operation == config_export.Operation.AUDIT:
+                        self.preview_export_paths, self.preview_import_paths = load_preview_paths(
+                            folder / "export_preview.json")
+                    else:
+                        data_path, script_path = load_export_paths(folder / "export_paths.json")
+                        self.import_asset_data_path = data_path
+                        self.import_asset_script_path = script_path
+                        self.last_export_folder = data_path.parent
+                        missing = [path for path in (data_path, script_path) if not path.is_file()]
+                        if missing:
+                            raise FileNotFoundError("Missing export file(s): " + ", ".join(map(str, missing)))
                 except (OSError, ValueError) as error:
-                    self.error = f"Missing export path data: {error}"
+                    self.error = (
+                        f"Missing export path data: {error}" if self.operation == config_export.Operation.EXPORT
+                        else f"Invalid {self.operation.label} result: {error}")
                     self.export_result = TaskExportResult.MISSING_DATA
                 else:
                     self.export_sucess = True
@@ -159,11 +175,14 @@ class ExportTask:
 
 
 class ExportTasks:
-    def __init__(self, max_parallel: int = 1):
+    def __init__(self, max_parallel: int = 1,
+                 operation: config_export.Operation = config_export.Operation.EXPORT):
         if type(max_parallel) is not int or max_parallel < 1:
             raise ValueError("max_parallel must be a positive integer")
         self.tasks: List[ExportTask] = []
         self.max_parallel = max_parallel
+        self.operation = operation
+        self.audit_report_path: Optional[Path] = None
         self.debug_export_first_file_only = False
 
     def add_task(self, blend_file: str, remove_selection_filter: bool = False, job_title: str = "",
@@ -171,7 +190,8 @@ class ExportTasks:
                  use_temp_folder_for_export: bool = False, config_title: str = "") -> None:
         self.tasks.append(ExportTask(
             blend_file, remove_selection_filter, job_title, export_type_overrides,
-            use_temp_folder_for_export=use_temp_folder_for_export, config_title=config_title))
+            use_temp_folder_for_export=use_temp_folder_for_export, config_title=config_title,
+            operation=self.operation))
 
     def print_task_list(self) -> None:
         if not self.tasks:
@@ -183,7 +203,7 @@ class ExportTasks:
         if not self.tasks:
             return "0 seconds"
         job_folder = prepare_export_folder()
-        draw.message(f"Export and log folder: {job_folder}")
+        draw.message(f"{self.operation.label} and log folder: {job_folder}")
         timer = bpl.utils.CounterTimer()
         tasks = self.tasks[:1] if self.debug_export_first_file_only else self.tasks
         for task in tasks:
@@ -198,7 +218,24 @@ class ExportTasks:
         for task in tasks:
             if task.error:
                 draw.message(f"ERROR: {task.job_title}: {task.blend_file}: {task.error}")
+        if self.operation == config_export.Operation.AUDIT:
+            self.audit_report_path = job_folder / "export_audit.json"
+            save_audit_report(self.audit_report_path, tasks)
         return timer.get_str_time()
+
+    def print_inspection_results(self) -> None:
+        if self.operation == config_export.Operation.CHECK_ISSUES:
+            for task in self.tasks:
+                if task.check_output:
+                    draw.message(f"\n[{task.config_title}] {task.job_title}: {task.blend_file}")
+                    draw.message(task.check_output)
+        elif self.operation == config_export.Operation.AUDIT and self.audit_report_path is not None:
+            exports = {path for task in self.tasks for path in task.preview_export_paths}
+            imports = {path for task in self.tasks for path in task.preview_import_paths}
+            draw.message(f"Audit: {len(exports)} export file(s), {len(imports)} Unreal import path(s).")
+            draw.message(f"Audit report: {self.audit_report_path}")
+            if any(not task.export_sucess for task in self.tasks):
+                draw.message("Warning: audit is incomplete; see failed files in the report.")
 
     def print_import_commands(self) -> None:
         draw.show_import_commands([
@@ -274,6 +311,49 @@ def load_export_paths(path: Path) -> Tuple[Path, Path]:
     return paths[0], paths[1]
 
 
+def load_preview_paths(path: Path) -> Tuple[List[str], List[str]]:
+    with path.open(encoding="utf-8") as file:
+        data: object = json.load(file)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: preview paths must be a JSON object")
+    preview = cast(Dict[str, object], data)
+    result: List[List[str]] = []
+    for key in ("export_paths", "import_paths"):
+        values = preview.get(key)
+        if not isinstance(values, list):
+            raise ValueError(f"{path}: {key} must be a list of paths")
+        paths: List[str] = []
+        for value in cast(List[object], values):
+            if not isinstance(value, str) or not value.strip() or "\0" in value:
+                raise ValueError(f"{path}: {key} must contain non-empty paths")
+            paths.append(value)
+        result.append(paths)
+    return result[0], result[1]
+
+
+def save_audit_report(path: Path, tasks: Sequence[ExportTask]) -> None:
+    # The API returns independent lists, not one export/import pair per asset.
+    report: Dict[str, object] = {
+        "complete": all(task.export_sucess for task in tasks),
+        "export_paths": list(dict.fromkeys(path for task in tasks for path in task.preview_export_paths)),
+        "import_paths": list(dict.fromkeys(path for task in tasks for path in task.preview_import_paths)),
+        "files": [
+            {
+                "blend_file": task.blend_file,
+                "config_title": task.config_title,
+                "job_title": task.job_title,
+                "status": task.progress.status.value,
+                "error": task.error,
+                "export_paths": task.preview_export_paths,
+                "import_paths": task.preview_import_paths,
+            }
+            for task in tasks
+        ],
+    }
+    with path.open("w", encoding="utf-8") as file:
+        json.dump(report, file, indent=2)
+
+
 def _collect_job_file_paths(job: config_export.ExportJob) -> List[Path]:
     # Preserve explicit entries; deduplicate only files discovered through folders.
     paths = list(job.specific_file_paths)
@@ -302,8 +382,9 @@ def _collect_job_file_paths(job: config_export.ExportJob) -> List[Path]:
     return paths
 
 
-def create_export_tasks(export_config: List[config_export.ExportJob], max_parallel: int = 1) -> ExportTasks:
-    tasks = ExportTasks(max_parallel)
+def create_export_tasks(export_config: List[config_export.ExportJob], max_parallel: int = 1, *,
+                        operation: config_export.Operation = config_export.Operation.EXPORT) -> ExportTasks:
+    tasks = ExportTasks(max_parallel, operation)
     for job in export_config:
         paths = _collect_job_file_paths(job)
         if not paths:
@@ -377,7 +458,8 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                                        export_type_overrides: config_export.ExportTypeOverrides = (),
                                        use_temp_folder_for_export: bool = False,
                                        log_path: Optional[Path] = None,
-                                       log_message: Optional[Callable[[str], None]] = None) -> Tuple[bool, int]:
+                                       log_message: Optional[Callable[[str], None]] = None,
+                                       operation: config_export.Operation = config_export.Operation.EXPORT) -> Tuple[bool, int]:
     if log_path is None:
         log_path = create_log_file(output_folder)
     env = os.environ.copy()
@@ -385,18 +467,26 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
     env["BLENDER_EXPORT_REMOVE_SELECTION_FILTER"] = json.dumps(remove_selection_filter)
     env["BLENDER_EXPORT_TYPE_OVERRIDES"] = json.dumps(dict(export_type_overrides))
     env["BLENDER_EXPORT_USE_TEMP_FOLDER"] = json.dumps(use_temp_folder_for_export)
+    env["BLENDER_EXPORT_OPERATION"] = operation.value
     command = [get_blender_executable(), "--background", blend_file_path,
                "--python-exit-code", "1", "--python", str(script_path.resolve())]
     stages = {"BME_STAGE=EXPORTING": (1, "Exporting"),
+              "BME_STAGE=CHECKING": (1, "Checking issues"),
+              "BME_STAGE=AUDITING": (1, "Previewing paths"),
               "BME_STAGE=PATHS": (2, "Collecting paths"),
               "BME_STAGE=VALIDATING": (3, "Validating files")}
-    for attempt in range(1, 11):
+    fatal_markers = ("SyntaxError:", "Traceback (most recent call last):", "Exception:")
+    if operation == config_export.Operation.EXPORT:
+        fatal_markers += ("Error:",)
+    max_attempts = 10 if operation == config_export.Operation.EXPORT else 1
+    for attempt in range(1, max_attempts + 1):
         if progress is not None:
-            progress(0, f"Opening ({attempt}/10)")
-        (output_folder / "export_paths.json").unlink(missing_ok=True)
+            progress(0, f"Opening ({attempt}/{max_attempts})")
+        for report_name in ("export_paths.json", "export_preview.json", "check_issues.txt"):
+            (output_folder / report_name).unlink(missing_ok=True)
         has_error = False
         with log_path.open("a", encoding="utf-8") as log:
-            log.write(f"\nAttempt {attempt}/10\nCommand: {command!r}\n")
+            log.write(f"\nAttempt {attempt}/{max_attempts}\nCommand: {command!r}\n")
             with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace", bufsize=1, env=env) as process:
                 assert process.stdout is not None
@@ -408,8 +498,7 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                         marker = line.rstrip("\r\n")
                         if marker in stages and progress is not None:
                             progress(*stages[marker])
-                        if any(error in line for error in ("SyntaxError:", "Traceback (most recent call last):",
-                                                           "Error:", "Exception:")):
+                        if any(error in line for error in fatal_markers):
                             has_error = True
                     returncode = process.wait()
                     log.write(f"\nReturn code: {returncode}\n")
@@ -419,4 +508,4 @@ def open_blend_file_and_execute_command(blend_file_path: str, script_path: Path,
                         process.wait()
         if returncode == 0 and not has_error:
             return True, attempt
-    return False, 10
+    return False, max_attempts

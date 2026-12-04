@@ -25,6 +25,9 @@ def temporary_export_paths(output_folder: PurePath) -> dict[str, PurePath]:
 
 
 output_folder = Path(os.environ["BLENDER_EXPORT_OUTPUT_FOLDER"]).resolve()
+operation = os.environ.get("BLENDER_EXPORT_OPERATION", "export")
+if operation not in ("export", "check_potential_issues", "export_audit"):
+    raise ValueError(f"Invalid operation: {operation!r}")
 remove_selection_filter = json.loads(os.environ.get("BLENDER_EXPORT_REMOVE_SELECTION_FILTER", "false"))
 if not isinstance(remove_selection_filter, bool):
     raise ValueError("BLENDER_EXPORT_REMOVE_SELECTION_FILTER must be a JSON boolean.")
@@ -49,7 +52,7 @@ for name, value in export_type_overrides.items():
     if name not in export_type_properties or value not in ("as_in_file", "force_true", "force_false"):
         raise ValueError(f"Invalid export type override: {name}={value!r}")
 
-print('######### START EXPORT #########')
+print(f"######### START {operation.upper()} #########")
 scene = bpy.context.scene
 # Enable complementary outputs so asset/sequence imports have their scripts and metadata.
 scene.bfu_use_text_export_log = True
@@ -61,23 +64,42 @@ for name, value in export_type_overrides.items():
         setattr(scene, export_type_properties[name], value == "force_true")
 if use_temp_folder_for_export:
     for name, path in temporary_export_paths(output_folder).items():
-        Path(path).mkdir(parents=True, exist_ok=True)
+        if operation == "export":
+            Path(path).mkdir(parents=True, exist_ok=True)
         setattr(scene, name, str(path))
 if remove_selection_filter:
     scene.bfu_export_selection_filter = 'default'
-print("BME_STAGE=EXPORTING", flush=True)
-if bpy.ops.object.exportforunreal() != {'FINISHED'}:
-    raise RuntimeError("Blender export was cancelled.")
+if operation == "check_potential_issues":
+    print("BME_STAGE=CHECKING", flush=True)
+    issues_output = io.StringIO()
+    with contextlib.redirect_stdout(issues_output):
+        result = bpy.ops.object.checkpotentialissues(show_popup=False)
+    print(issues_output.getvalue(), end="", flush=True)
+    if result != {'FINISHED'}:
+        raise RuntimeError("Potential issues check was cancelled.")
+    (output_folder / "check_issues.txt").write_text(issues_output.getvalue(), encoding="utf-8")
+else:
+    if operation == "export":
+        print("BME_STAGE=EXPORTING", flush=True)
+        if bpy.ops.object.exportforunreal() != {'FINISHED'}:
+            raise RuntimeError("Blender export was cancelled.")
+    else:
+        print("BME_STAGE=AUDITING", flush=True)
 
-# The operator prints JSON; its return value is only the Blender operator status.
-paths_output = io.StringIO()
-print("BME_STAGE=PATHS", flush=True)
-with contextlib.redirect_stdout(paths_output):
-    if bpy.ops.object.get_export_paths() != {'FINISHED'}:
+    # Operators print JSON; their return value is only the Blender operator status.
+    paths_output = io.StringIO()
+    print("BME_STAGE=PATHS", flush=True)
+    with contextlib.redirect_stdout(paths_output):
+        if operation == "export":
+            result = bpy.ops.object.get_export_paths()
+        else:
+            result = bpy.ops.object.preview_export_paths()
+    if result != {'FINISHED'}:
         raise RuntimeError("Could not retrieve the export paths.")
-paths = json.loads(paths_output.getvalue())
-with (output_folder / "export_paths.json").open("w", encoding="utf-8") as file:
-    json.dump(paths, file)
+    paths = json.loads(paths_output.getvalue())
+    report_name = "export_paths.json" if operation == "export" else "export_preview.json"
+    with (output_folder / report_name).open("w", encoding="utf-8") as file:
+        json.dump(paths, file)
 
 print("BME_STAGE=VALIDATING", flush=True)
-print('######### END EXPORT #########')
+print(f"######### END {operation.upper()} #########")

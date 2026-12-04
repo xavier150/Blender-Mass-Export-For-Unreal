@@ -12,7 +12,8 @@ def start_export():
     try:
         export_config = config_user_Input.get_export_list()
     except (OSError, ValueError) as error:
-        raise SystemExit(f"Configuration error: {error}") from error
+        draw.message(f"Error: Configuration error: {error}")
+        return
     if export_config is None:
         return
     if not export_config.jobs:
@@ -21,7 +22,8 @@ def start_export():
     try:
         export_list = export_process.create_export_tasks(list(export_config.jobs), export_config.max_parallel)
     except (OSError, ValueError) as error:
-        raise SystemExit(f"Export configuration error: {error}") from error
+        draw.message(f"Error: Export configuration error: {error}")
+        return
     if not export_list.tasks:
         return
     export_time_str = export_list.perform_exports()

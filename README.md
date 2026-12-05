@@ -29,7 +29,9 @@ A meta configuration groups export configurations:
 ```json
 {
   "config_title": "Blender Multi Export",
-  "max_parallel": 1,
+  "max_parallel_exports": 1,
+  "max_parallel_checks": 1,
+  "max_parallel_audits": 1,
   "config_paths": ["rigs.json", "animations.json", "static.json", "others.json"]
 }
 ```
@@ -39,7 +41,9 @@ An export configuration lists `.blend` files by job:
 ```json
 {
   "config_title": "Rigs",
-  "max_parallel": 1,
+  "max_parallel_exports": 1,
+  "max_parallel_checks": 1,
+  "max_parallel_audits": 1,
   "remove_selection_filter": false,
   "use_temp_folder_for_export": false,
   "skeletal_export_mode": "force_true",
@@ -54,9 +58,13 @@ An export configuration lists `.blend` files by job:
 
 | Configuration option | Values | Description |
 |---|---|---|
-| `max_parallel` | Positive integer; default `1` | Maximum simultaneous Blender processes. The startup configuration sets the limit; a meta configuration overrides its children. |
+| `max_parallel_exports` | Positive integer; default `1` | Maximum simultaneous Blender processes for exports. A meta configuration overrides its children. |
+| `max_parallel_checks` | Positive integer; default `1` | Maximum simultaneous Blender processes for potential-issues checks. A meta configuration overrides its children. |
+| `max_parallel_audits` | Positive integer; default `1` | Maximum simultaneous Blender processes for export audits. A meta configuration overrides its children. |
 | `remove_selection_filter` | `true` / `false`; default `false` | Remove the scene's export selection restriction. |
 | `use_temp_folder_for_export` | `true` / `false`; default `false` | Export under a unique temporary `ExportedAssets` folder, retained for Unreal imports. |
+
+Replace the former `max_parallel` option with these three options; the old name is no longer accepted.
 
 Export settings apply to all jobs in their export configuration, including when launched through a meta configuration.
 

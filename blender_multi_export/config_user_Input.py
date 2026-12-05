@@ -1,8 +1,18 @@
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple, Union
 
 from . import config_export, config_loader, config_meta
 from .console_ui import draw
+
+
+def _max_parallel_for(
+        configuration: Union[config_export.ExportConfig, config_meta.MetaConfig],
+        operation: config_export.Operation) -> int:
+    return {
+        config_export.Operation.EXPORT: configuration.max_parallel_exports,
+        config_export.Operation.CHECK_ISSUES: configuration.max_parallel_checks,
+        config_export.Operation.AUDIT: configuration.max_parallel_audits,
+    }[operation]
 
 
 def _show_operation_menu(title: str, names: Sequence[str], back_label: str,
@@ -20,19 +30,20 @@ def _show_operation_menu(title: str, names: Sequence[str], back_label: str,
 
 
 def _select_jobs(export_config: config_export.ExportConfig, back_label: str = "Return", *,
-                 max_parallel: Optional[int] = None,
+                 parallel_config: Optional[config_meta.MetaConfig] = None,
                  job: Optional[config_export.ExportJob] = None) -> Optional[config_export.ExportSelection]:
-    limit = export_config.max_parallel if max_parallel is None else max_parallel
     title = export_config.title if job is None else job.title
     jobs = export_config.jobs if job is None else (job,)
     names = [item.title for item in jobs] if job is None else []
     while True:
         choice, operation, return_index = _show_operation_menu(title, names, back_label, f" ({title})")
         if operation is not None:
+            source = export_config if parallel_config is None else parallel_config
+            limit = _max_parallel_for(source, operation)
             return config_export.ExportSelection(jobs, limit, operation)
         if choice == return_index:
             return None
-        selection = _select_jobs(export_config, max_parallel=limit, job=jobs[choice - 4])
+        selection = _select_jobs(export_config, parallel_config=parallel_config, job=jobs[choice - 4])
         if selection is not None:
             return selection
 
@@ -62,9 +73,9 @@ def get_export_list() -> Optional[config_export.ExportSelection]:
         if operation is not None:
             return config_export.ExportSelection(
                 tuple(job for export_config in configs for job in export_config.jobs),
-                loaded.max_parallel, operation)
+                _max_parallel_for(loaded, operation), operation)
         if choice == exit_index:
             return None
-        selection = _select_jobs(configs[choice - 4], max_parallel=loaded.max_parallel)
+        selection = _select_jobs(configs[choice - 4], parallel_config=loaded)
         if selection is not None:
             return selection
